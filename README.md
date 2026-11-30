@@ -243,8 +243,6 @@ Each of these was considered and left out. Putting one back should be a decision
   intact.
 - **No crawler.** `schemas.py` is the contract, and inference is exactly the behavior that has to
   fail loudly instead.
-- **No DynamicFrames.** `create_dynamic_frame` resolves schemas by inference, the same problem, and
-  it is slower than a plain DataFrame.
 - **No job bookmarks.** A bookmark is a hidden store that decides what a run reads. Here every run
   reads every object matching each table's prefix and pattern, and the preflight logs how many
   files that is.
