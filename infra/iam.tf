@@ -54,8 +54,6 @@ data "aws_iam_policy_document" "glue" {
     resources = ["arn:aws:s3:::${var.artifact_bucket}/${var.name_prefix}/*"]
   }
 
-  # No CreateTable and no DeleteTable. The tables are deployed by Terraform, and
-  # a job that cannot create one cannot paper over a missing one either.
   statement {
     sid = "CatalogReadAndPartition"
     actions = [
@@ -71,6 +69,21 @@ data "aws_iam_policy_document" "glue" {
       "arn:aws:glue:${var.aws_region}:${data.aws_caller_identity.current.account_id}:database/${var.database_name}",
       "arn:aws:glue:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.database_name}/*",
     ]
+  }
+
+  # No CreateTable and no DeleteTable. The tables are deployed by Terraform, and
+  # a job that cannot create one cannot paper over a missing one either.
+  # AWSGlueServiceRole, attached above, allows glue:* on every resource. An
+  # explicit deny wins over any allow, so this statement is what holds the line.
+  statement {
+    sid    = "DenyTableCreateAndDelete"
+    effect = "Deny"
+    actions = [
+      "glue:CreateTable",
+      "glue:DeleteTable",
+      "glue:BatchDeleteTable",
+    ]
+    resources = ["*"]
   }
 }
 
