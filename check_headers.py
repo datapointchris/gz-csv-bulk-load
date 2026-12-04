@@ -263,9 +263,10 @@ def expand_braces(glob: str) -> list[str]:
             if depth == 0:
                 head, tail = glob[: cuts[0]], glob[position + 1 :]
                 cuts.append(position)
-                return [
-                    expanded for start, end in itertools.pairwise(cuts) for expanded in expand_braces(head + glob[start + 1 : end] + tail)
-                ]
+                expansions: list[str] = []
+                for start, end in itertools.pairwise(cuts):
+                    expansions.extend(expand_braces(head + glob[start + 1 : end] + tail))
+                return expansions
         position += 1
     if depth:
         raise ValueError(f'Unclosed {{ in glob {glob!r}')
