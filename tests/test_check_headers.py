@@ -15,12 +15,6 @@ import pytest
 import check_headers
 import schemas
 
-DIALECT = {
-    'encoding': schemas.CSV_OPTIONS['encoding'],
-    'delimiter': schemas.CSV_OPTIONS['sep'],
-    'quote': schemas.CSV_OPTIONS['quote'],
-}
-
 
 def gzipped(text: str) -> bytes:
     return gzip.compress(text.encode())
@@ -42,20 +36,21 @@ def test_first_line_raises_when_no_newline_arrives():
 
 
 def test_parse_header_line_splits_on_the_delimiter():
-    assert check_headers.parse_header_line(b'a,b,c', **DIALECT) == ('a', 'b', 'c')
+    assert check_headers.parse_header_line(b'a,b,c') == ('a', 'b', 'c')
 
 
-def test_parse_header_line_strips_quotes_and_spaces():
-    assert check_headers.parse_header_line(b'"a", "b" ,c', **DIALECT) == ('a', 'b', 'c')
+def test_parse_header_line_strips_quotes_and_keeps_padding_as_spark_does():
+    """Spark's header comparison rejects ` b `, so the preflight has to report it rather than pass it."""
+    assert check_headers.parse_header_line(b'"a", b ,c') == ('a', ' b ', 'c')
 
 
 def test_parse_header_line_keeps_a_quoted_delimiter_in_one_column():
-    assert check_headers.parse_header_line(b'"a,x",b', **DIALECT) == ('a,x', 'b')
+    assert check_headers.parse_header_line(b'"a,x",b') == ('a,x', 'b')
 
 
 def test_parse_header_line_strips_a_byte_order_mark():
     """A BOM decodes into the first name and would read as a rename, not as an encoding fault."""
-    assert check_headers.parse_header_line('﻿a,b,c'.encode(), **DIALECT) == ('a', 'b', 'c')
+    assert check_headers.parse_header_line('﻿a,b,c'.encode()) == ('a', 'b', 'c')
 
 
 def test_matching_header_has_no_mismatch():

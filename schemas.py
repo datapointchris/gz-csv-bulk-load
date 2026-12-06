@@ -127,6 +127,11 @@ CSV_OPTIONS = {
     # the mismatch shifts every column after the first embedded quote without
     # raising anything.
     'escape': '"',
+    # Spark's read keeps the spaces around a field, so ` name` in a header fails
+    # the enforceSchema comparison. The preflight check reads these two keys and
+    # judges a padded header the same way.
+    'ignoreLeadingWhiteSpace': 'false',
+    'ignoreTrailingWhiteSpace': 'false',
     'encoding': 'UTF-8',
     # `true` switches the parser to whole-file mode, which is far slower and
     # holds a whole file in memory. Only turn it on if the vendor embeds real
@@ -140,6 +145,31 @@ CSV_OPTIONS = {
 }
 """One vendor, one dialect, so these apply to every table. If a table ever needs
 different options, add a field to `Table` at that point rather than in advance."""
+
+
+def csv_reader_arguments() -> dict:
+    """Turn `CSV_OPTIONS` into the matching `csv.reader` arguments.
+
+    The preflight check parses headers with Python's `csv` module, so it reads
+    the dialect from here rather than restating it.
+
+    An `escape` equal to `quote` is RFC 4180's doubled quote, which `csv` spells
+    as `doublequote`. Any other `escape` is an escape character. `csv` has no
+    switch for trailing whitespace, so `ignoreTrailingWhiteSpace` is applied by
+    the caller.
+
+    Returns:
+        Keyword arguments for `csv.reader`.
+    """
+    doubled = CSV_OPTIONS['escape'] == CSV_OPTIONS['quote']
+    return {
+        'delimiter': CSV_OPTIONS['sep'],
+        'quotechar': CSV_OPTIONS['quote'],
+        'doublequote': doubled,
+        'escapechar': None if doubled else CSV_OPTIONS['escape'],
+        'skipinitialspace': CSV_OPTIONS['ignoreLeadingWhiteSpace'] == 'true',
+    }
+
 
 HEADER_BYTES = 65536
 """How much of each object the preflight check reads. Gzip is a stream, so the

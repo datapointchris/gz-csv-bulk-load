@@ -68,11 +68,12 @@ def first_line(compressed: bytes) -> bytes:
     return inflated[:newline].rstrip(b'\r')
 
 
-def parse_header_line(line: bytes, encoding: str, delimiter: str, quote: str) -> tuple[str, ...]:
-    """Split a header line into column names, by CSV's own grammar.
+def parse_header_line(line: bytes) -> tuple[str, ...]:
+    """Split a header line into column names, by the dialect the Spark read uses.
 
-    A quoted name may hold the delimiter, and a doubled quote inside one is a
-    literal quote, as RFC 4180 and the Spark read both have it.
+    The dialect comes from the same options the Glue job passes to Spark, so a
+    quoted, escaped or padded name reads here as Spark's header comparison
+    reads it.
 
     A byte-order mark decodes into the first column name and would fail the
     comparison as `﻿order_id` rather than as a real mismatch, so it is
@@ -80,16 +81,15 @@ def parse_header_line(line: bytes, encoding: str, delimiter: str, quote: str) ->
 
     Args:
         line: The raw header line.
-        encoding: Text encoding the vendor writes.
-        delimiter: Field separator.
-        quote: Quote character.
 
     Returns:
         Column names, in file order.
     """
-    text = line.decode(encoding).lstrip('﻿')
-    fields = next(csv.reader([text], delimiter=delimiter, quotechar=quote, doublequote=True, skipinitialspace=True), [])
-    return tuple(field.strip() for field in fields)
+    text = line.decode(schemas.CSV_OPTIONS['encoding']).lstrip('﻿')
+    fields = next(csv.reader([text], **schemas.csv_reader_arguments()), [])
+    if schemas.CSV_OPTIONS['ignoreTrailingWhiteSpace'] == 'true':
+        return tuple(field.rstrip() for field in fields)
+    return tuple(fields)
 
 
 @dataclass(frozen=True)
@@ -395,12 +395,7 @@ def read_header(s3, bucket: str, key: str) -> tuple[str, ...]:
         Column names, in file order.
     """
     head = s3.get_object(Bucket=bucket, Key=key, Range=f'bytes=0-{schemas.HEADER_BYTES - 1}')['Body'].read()
-    return parse_header_line(
-        first_line(head),
-        encoding=schemas.CSV_OPTIONS['encoding'],
-        delimiter=schemas.CSV_OPTIONS['sep'],
-        quote=schemas.CSV_OPTIONS['quote'],
-    )
+    return parse_header_line(first_line(head))
 
 
 def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str]]:
