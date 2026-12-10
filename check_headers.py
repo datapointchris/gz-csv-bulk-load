@@ -398,7 +398,7 @@ def read_header(s3, bucket: str, key: str) -> tuple[str, ...]:
     return parse_header_line(first_line(head))
 
 
-def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str]]:
+def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str], str | None]:
     """Check every file belonging to one table.
 
     Args:
@@ -407,13 +407,17 @@ def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str]]:
         table: The table to check.
 
     Returns:
-        The file count, and one problem string per bad file. A table matching no
-        objects is itself a problem — a load of nothing that reports success is
-        indistinguishable from a working run.
+        The file count, one problem string per bad file, and the `schemas`
+        setting those problems say to edit. A table matching no objects is
+        itself a problem, because a load of nothing that reports success is
+        indistinguishable from a working run. Its problem names the prefix and
+        pattern the listing used, and no setting to edit: the drop being absent
+        and the prefix or pattern being wrong look the same from the listing.
     """
+    setting = f'schemas.{table.name.upper()}'
     keys = list_table_objects(s3, bucket, table)
     if not keys:
-        return 0, [f'  no objects matched s3://{bucket}/{table.source_glob}']
+        return 0, [f'  no objects matched s3://{bucket}/{table.source_glob}, from {setting}.prefix and {setting}.pattern'], None
 
     problems = []
     for key in keys:
@@ -421,7 +425,7 @@ def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str]]:
         if mismatch is not None:
             indented = mismatch.describe().replace('\n', '\n      ')
             problems.append(f'  {key}\n      {indented}')
-    return len(keys), problems
+    return len(keys), problems, f'{setting}.columns'
 
 
 def handler(event: dict, context: object) -> dict:
@@ -448,10 +452,11 @@ def handler(event: dict, context: object) -> dict:
 
     report = []
     for table in schemas.TABLES.values():
-        file_count, problems = check_table(s3, bucket, table)
+        file_count, problems, setting_to_edit = check_table(s3, bucket, table)
         log.info(cluster_sizing(file_count, worker_type, workers).describe(table.name))
         if problems:
-            report.append(f'{table.name} — edit schemas.{table.name.upper()}.columns\n' + '\n'.join(problems))
+            heading = f'{table.name} — edit {setting_to_edit}' if setting_to_edit else table.name
+            report.append(heading + '\n' + '\n'.join(problems))
 
     if report:
         raise ValueError(f'Header check failed for {len(report)} of {len(schemas.TABLES)} tables.\n\n' + '\n\n'.join(report) + '\n')
