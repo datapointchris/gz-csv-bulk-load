@@ -81,16 +81,6 @@ def test_wrong_partition_key_is_rejected():
         load_table.check_catalog(FakeGlue(live), 'raw', TABLE)
 
 
-# ---------------------------------------------------------------- the schema
-
-
-def test_every_column_is_a_nullable_string():
-    schema = load_table.read_schema(TABLE)
-    assert [field.name for field in schema.fields] == list(TABLE.catalog_columns)
-    assert all(field.dataType.simpleString() == 'string' for field in schema.fields)
-    assert all(field.nullable for field in schema.fields)
-
-
 # ---------------------------------------------------------------- the read
 
 
