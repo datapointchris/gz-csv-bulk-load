@@ -15,9 +15,9 @@ infra/              Terraform. hand-written, no generation from schemas.py
 tests/              runs locally, no AWS
 ```
 
-Adding a table follows the README's "Adding a table is two edits, and the fan-out follows". That
-section also names the hand-written `table_locations` output in `infra/outputs.tf`, which a new
-table needs an entry in.
+Adding a table follows the README's "Adding a table is two edits, and the fan-out follows". In
+`infra/`, a table is one entry in `local.vendor_tables` in `catalog.tf`. The catalog tables and
+the `table_locations` output are both built from that map.
 
 ## Every AWS call has one door
 

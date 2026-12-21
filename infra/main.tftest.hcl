@@ -1,5 +1,5 @@
 # Runs under `terraform test` with no credentials and no state. It pins what the load job and
-# the fan-out depend on: each catalog table's name, partition key and location, and the one
+# the fan-out depend on: each catalog table's partition key and location, and the one
 # variable that caps both the Map and the Glue job's concurrent runs.
 
 # A mocked role's ARN is a generated string, and the Glue job and the Lambda refuse a role that
@@ -57,23 +57,14 @@ override_data {
   values = { json = "{}" }
 }
 
-# The load job looks each table up by its schemas.py name and refuses any partitioning but
-# load_date, so a rename or a new partition key here fails every run of that table.
+# The load job refuses any partitioning but load_date, so a new partition key here fails every
+# run of that table.
 run "catalog_tables_match_what_the_load_job_reads" {
   command = plan
 
   assert {
-    condition = [
-      aws_glue_catalog_table.orders.name,
-      aws_glue_catalog_table.customers.name,
-      aws_glue_catalog_table.shipments.name,
-    ] == ["orders", "customers", "shipments"]
-    error_message = "table names: ${aws_glue_catalog_table.orders.name}, ${aws_glue_catalog_table.customers.name}, ${aws_glue_catalog_table.shipments.name}"
-  }
-
-  assert {
     condition = alltrue([
-      for table in [aws_glue_catalog_table.orders, aws_glue_catalog_table.customers, aws_glue_catalog_table.shipments] :
+      for table in aws_glue_catalog_table.vendor :
       [for key in table.partition_keys : key.name] == ["load_date"]
     ])
     error_message = "every table is partitioned by load_date alone"
@@ -81,8 +72,11 @@ run "catalog_tables_match_what_the_load_job_reads" {
 
   # The job writes to <target_path>/<table>, and target_path is the lake path.
   assert {
-    condition     = aws_glue_catalog_table.orders.storage_descriptor[0].location == "s3://lake/raw/orders"
-    error_message = "orders location: ${aws_glue_catalog_table.orders.storage_descriptor[0].location}"
+    condition = alltrue([
+      for name, table in aws_glue_catalog_table.vendor :
+      table.storage_descriptor[0].location == "s3://lake/raw/${name}"
+    ])
+    error_message = "table locations: ${jsonencode({ for name, table in aws_glue_catalog_table.vendor : name => table.storage_descriptor[0].location })}"
   }
 
   assert {

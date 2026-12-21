@@ -178,13 +178,13 @@ uv run python -c 'import schemas; print(*schemas.TABLES)'   # the tables a run l
 The two edits go in this order:
 
 1. A `Table` in `schemas.py`, appended to `TABLES`.
-2. An `aws_glue_catalog_table` resource in `infra/catalog.tf`, with the same columns plus
-   `_corrupt_record`, partitioned by `load_date`.
+2. An entry in `local.vendor_tables` in `infra/catalog.tf`, naming the table and the same columns.
+   Each entry becomes a catalog table with `_corrupt_record` added, partitioned by `load_date`.
 
 Then `terraform apply`. The preflight returns every name in `TABLES`, and the Map fans out over that
 list at runtime. `max_concurrent_loads` caps how many tables load at once, so a table past the cap
-waits for a slot. The `table_locations` output in `infra/outputs.tf` names each table by hand, so a
-new table is missing from it until it is added there.
+waits for a slot. The `table_locations` output is built from the same map, so it lists the new
+table with no edit of its own.
 
 The column list appearing in both files is deliberate, and nothing generates one from the other.
 They answer different questions. Terraform describes the target table. `schemas.py` describes the

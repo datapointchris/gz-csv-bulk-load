@@ -7,10 +7,10 @@ The catalog is written from this list and compared against it on every load. It
 is never read to decide whether a load is valid. The README's "`schemas.py` is
 the contract, and the Glue Catalog never is" gives the reasons.
 
-Adding a table is a `Table` below plus the Terraform the README's "Adding a
-table is two edits, and the fan-out follows" lists, which includes the
-hand-written `table_locations` output. The Step Functions fan-out reads `TABLES`
-at runtime, so its width follows on its own.
+Adding a table is a `Table` below plus the entry in `infra/catalog.tf` that the
+README's "Adding a table is two edits, and the fan-out follows" describes. The
+Step Functions fan-out reads `TABLES` at runtime, so its width follows on its
+own.
 """
 
 from dataclasses import dataclass

@@ -20,9 +20,5 @@ output "database_name" {
 
 output "table_locations" {
   description = "Where each table's Parquet lives."
-  value = {
-    orders    = aws_glue_catalog_table.orders.storage_descriptor[0].location
-    customers = aws_glue_catalog_table.customers.storage_descriptor[0].location
-    shipments = aws_glue_catalog_table.shipments.storage_descriptor[0].location
-  }
+  value       = { for name, table in aws_glue_catalog_table.vendor : name => table.storage_descriptor[0].location }
 }
