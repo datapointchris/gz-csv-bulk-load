@@ -414,7 +414,7 @@ def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str], 
         pattern the listing used, and no setting to edit: the drop being absent
         and the prefix or pattern being wrong look the same from the listing.
     """
-    setting = f'schemas.{table.name.upper()}'
+    setting = f'schemas.TABLES[{table.name!r}]'
     keys = list_table_objects(s3, bucket, table)
     if not keys:
         return 0, [f'  no objects matched s3://{bucket}/{table.source_glob}, from {setting}.prefix and {setting}.pattern'], None

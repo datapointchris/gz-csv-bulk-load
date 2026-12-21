@@ -142,5 +142,5 @@ def test_handler_reports_every_bad_table_in_one_run(monkeypatch):
 
     # A header mismatch points at the columns. An empty match points at no setting,
     # because an absent drop and a wrong prefix or pattern look the same from the listing.
-    assert check_headers.check_table(s3, 'landing', schemas.CUSTOMERS)[2] == 'schemas.CUSTOMERS.columns'
+    assert check_headers.check_table(s3, 'landing', schemas.CUSTOMERS)[2] == "schemas.TABLES['customers'].columns"
     assert check_headers.check_table(s3, 'landing', schemas.SHIPMENTS)[2] is None
