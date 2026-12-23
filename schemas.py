@@ -123,9 +123,10 @@ CSV_OPTIONS = {
     'enforceSchema': 'false',
     'sep': ',',
     'quote': '"',
-    # RFC 4180 doubles a quote to escape it. Spark's default is a backslash, and
-    # the mismatch shifts every column after the first embedded quote without
-    # raising anything.
+    # RFC 4180 doubles a quote to escape it. Spark's default is a backslash,
+    # which leaves the raw quotes in the value without raising anything. A comma
+    # after the embedded quote then splits the field, and the extra column sends
+    # the row to CORRUPT_RECORD_COLUMN.
     'escape': '"',
     # Spark's read keeps the spaces around a field, so ` name` in a header fails
     # the enforceSchema comparison. The preflight check reads these two keys and

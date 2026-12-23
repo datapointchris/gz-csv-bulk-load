@@ -133,8 +133,10 @@ The job compares the catalog table to `schemas.py` before it builds a Spark sess
 The read options are in `schemas.CSV_OPTIONS`. Three of them fail silently when they are wrong, and
 a Spark test proves each one:
 
-- `escape` is `"`, because RFC 4180 doubles a quote to escape it. Spark's backslash default shifts
-  every column after the first embedded quote and raises nothing.
+- `escape` is `"`, because RFC 4180 doubles a quote to escape it. Spark's backslash default leaves
+  the raw quotes in the value and raises nothing. Where a comma follows the embedded quote in the same
+  field, it also splits the field there. That row has a column too many, so it goes to
+  `_corrupt_record`.
 - `enforceSchema` is `false`, so Spark compares each header to the schema and raises. The default
   maps columns by position, which loads a reordered file with every column mislabeled. This is the
   backstop for a file that lands between the preflight and the read.

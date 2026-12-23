@@ -126,7 +126,7 @@ def test_values_stay_verbatim_as_strings(spark, gz_csv, tmp_path):
 
 
 def test_doubled_quote_is_an_escape(spark, gz_csv, tmp_path):
-    """Spark's default escape is a backslash, which would shift every later column."""
+    """Spark's default escape is a backslash, which would leave the raw quotes in the value."""
     gz_csv('widgets_csv000.gz', [HEADER, 'w1,"3"" bolt",1.50'])
 
     row = load_table.read_csv(spark, TABLE, str(tmp_path / TABLE.pattern)).collect()[0]
