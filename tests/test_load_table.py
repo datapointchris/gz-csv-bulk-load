@@ -22,6 +22,8 @@ TABLE = schemas.Table(
 
 HEADER = 'widget_id,name,price'
 
+LOCATION = 's3://lake/declared/widgets'
+
 
 class EntityNotFound(Exception):
     pass
@@ -44,7 +46,7 @@ class FakeGlue:
 
 def catalog_table(columns, partitions=('load_date',)):
     return {
-        'StorageDescriptor': {'Columns': [{'Name': name} for name in columns]},
+        'StorageDescriptor': {'Columns': [{'Name': name} for name in columns], 'Location': LOCATION},
         'PartitionKeys': [{'Name': name} for name in partitions],
     }
 
@@ -58,9 +60,9 @@ def test_missing_table_is_an_error_not_a_create():
         load_table.check_catalog(FakeGlue(), 'raw', TABLE)
 
 
-def test_matching_catalog_passes():
+def test_matching_catalog_gives_the_location_to_write():
     live = catalog_table(TABLE.catalog_columns)
-    load_table.check_catalog(FakeGlue(live), 'raw', TABLE)
+    assert load_table.check_catalog(FakeGlue(live), 'raw', TABLE) == LOCATION
 
 
 def test_drifted_columns_are_rejected():

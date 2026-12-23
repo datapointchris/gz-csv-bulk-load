@@ -75,8 +75,8 @@ def read_schema(table: schemas.Table) -> st.StructType:
     return st.StructType([st.StructField(name, st.StringType(), nullable=True) for name in table.catalog_columns])
 
 
-def check_catalog(glue, database: str, table: schemas.Table) -> None:
-    """Fail unless the catalog table exists and matches the contract.
+def check_catalog(glue, database: str, table: schemas.Table) -> str:
+    """Return the catalog table's S3 location, once it exists and matches the contract.
 
     A missing table is an infrastructure fault, not a data fault, and creating it
     here would turn a wrong `--database` into a run that silently succeeds
@@ -87,6 +87,11 @@ def check_catalog(glue, database: str, table: schemas.Table) -> None:
         glue: A Glue client.
         database: Catalog database holding the table.
         table: The table being loaded.
+
+    Returns:
+        The table root in S3. `register_partition` names no location, so the
+        catalog places each partition under this root. Parquet written anywhere
+        else would leave readers an empty partition.
 
     Raises:
         RuntimeError: If the table does not exist.
@@ -117,6 +122,8 @@ def check_catalog(glue, database: str, table: schemas.Table) -> None:
             f'Catalog table {database}.{table.name} is partitioned by {live_partitions}, '
             f'expected ({schemas.PARTITION_COLUMN!r},). {RESTORE_TABLE}'
         )
+
+    return live['StorageDescriptor']['Location']
 
 
 def read_csv(spark: SparkSession, table: schemas.Table, path: str) -> DataFrame:
@@ -195,17 +202,16 @@ def main() -> None:
             to parse. A parse failure leaves the partition written and the run
             red. Only a run with the same `--load_date` replaces that partition.
     """
-    args = getResolvedOptions(sys.argv, ['table', 'load_date', 'source_bucket', 'target_path', 'database'])
+    args = getResolvedOptions(sys.argv, ['table', 'load_date', 'source_bucket', 'database'])
 
     if args['table'] not in schemas.TABLES:
         raise ValueError(f'Unknown table {args["table"]!r}. schemas.TABLES holds: {", ".join(schemas.TABLES)}')
 
     table = schemas.TABLES[args['table']]
-    location = f'{args["target_path"].rstrip("/")}/{table.name}'
 
     # Before the session and before the read, so a misconfigured run costs
     # seconds rather than the length of the largest file.
-    check_catalog(boto3.client('glue'), args['database'], table)
+    location = check_catalog(boto3.client('glue'), args['database'], table)
 
     spark = build_session(f'load-{table.name}')
     frame = read_csv(spark, table, f's3://{args["source_bucket"]}/{table.source_glob}')

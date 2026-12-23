@@ -47,7 +47,6 @@ resource "aws_glue_job" "load_table" {
     # Buckets and the database name change between deployments. The table shapes
     # do not, which is why they live in schemas.py and these do not.
     "--source_bucket" = var.landing_bucket
-    "--target_path"   = local.lake_path
     "--database"      = aws_glue_catalog_database.raw.name
 
     # Makes spark.sql resolve against the Glue Catalog, so the job can register

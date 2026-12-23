@@ -131,7 +131,9 @@ first one wrote. A run on a later day writes new ones beside them.
 ## `load_table.py` — one table, streamed from gzip to Parquet with no shuffle
 
 The job compares the catalog table to `schemas.py` before it builds a Spark session. A wrong
-`--database` or a drifted table costs seconds rather than the length of the largest file.
+`--database` or a drifted table costs seconds rather than the length of the largest file. The same
+read gives the job the table's S3 location, which `infra/catalog.tf` declares. The job writes there,
+so the Parquet lands where the catalog registers the partition.
 
 The read options are in `schemas.CSV_OPTIONS`. Three of them fail silently when they are wrong, and
 a Spark test proves each one:

@@ -70,18 +70,14 @@ run "catalog_tables_match_what_the_load_job_reads" {
     error_message = "every table is partitioned by load_date alone"
   }
 
-  # The job writes to <target_path>/<table>, and target_path is the lake path.
+  # The job writes to the location its catalog table declares, and its role may write only
+  # under the lake prefix.
   assert {
     condition = alltrue([
       for name, table in aws_glue_catalog_table.vendor :
       table.storage_descriptor[0].location == "s3://lake/raw/${name}"
     ])
     error_message = "table locations: ${jsonencode({ for name, table in aws_glue_catalog_table.vendor : name => table.storage_descriptor[0].location })}"
-  }
-
-  assert {
-    condition     = aws_glue_job.load_table.default_arguments["--target_path"] == "s3://lake/raw"
-    error_message = "job target path: ${aws_glue_job.load_table.default_arguments["--target_path"]}"
   }
 }
 
