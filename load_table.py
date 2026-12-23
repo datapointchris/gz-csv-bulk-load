@@ -193,7 +193,7 @@ def main() -> None:
     Raises:
         ValueError: If `--table` is not in `schemas.TABLES`, or if any row failed
             to parse. A parse failure leaves the partition written and the run
-            red — rerunning after a fix replaces the same partition.
+            red. Only a run with the same `--load_date` replaces that partition.
     """
     args = getResolvedOptions(sys.argv, ['table', 'load_date', 'source_bucket', 'target_path', 'database'])
 

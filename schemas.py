@@ -16,8 +16,9 @@ own.
 from dataclasses import dataclass
 
 PARTITION_COLUMN = 'load_date'
-"""Every load writes one partition, named for the date the run started. A retry
-of the same run targets the same partition and replaces it, so a rerun is safe."""
+"""Every load writes one partition, named for the UTC date its header check ran. A
+rerun on the same UTC day replaces that partition. A rerun on a later day writes a
+new one and leaves the earlier one in place."""
 
 CORRUPT_RECORD_COLUMN = '_corrupt_record'
 """Rows Spark could not parse into the declared column count land here with their

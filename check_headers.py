@@ -467,8 +467,8 @@ def handler(event: dict, context: object) -> dict:
 
     Returns:
         The table names for the Map, and the `load_date` every table writes into.
-        One date for the whole run means a retry replaces the partition it wrote
-        the first time.
+        It is the UTC date of this call, so a new run replaces an earlier run's
+        partitions only on the same UTC day.
 
     Raises:
         ValueError: If any file's header disagrees with `schemas` or cannot be

@@ -125,7 +125,8 @@ is no fault in the drop, so it stops the check at once.
 
 The check ignores the event it is invoked with. The tables come from `schemas.py`, so a malformed
 invocation cannot narrow what gets checked. It returns one `load_date` for every table in the run,
-so a retry replaces the partition the first attempt wrote.
+the UTC date the check ran. A new run on the same UTC day therefore replaces the partitions the
+first one wrote. A run on a later day writes new ones beside them.
 
 ## `load_table.py` — one table, streamed from gzip to Parquet with no shuffle
 
@@ -155,8 +156,9 @@ one large input file becomes one multi-gigabyte object. Splitting it with `repar
 shuffle.
 
 After the write, the job reads the partition back and counts the rows carrying `_corrupt_record`. A
-count above zero fails the run. That partition stays written, so the bad rows can be read, and a
-rerun after the fix replaces it.
+count above zero fails the run. That partition stays written, so the bad rows can be read. A rerun on
+the same UTC day replaces it. A rerun on a later day writes a new partition, and the bad one stays
+until someone removes it.
 
 ## `schemas.py` is the contract, and the Glue Catalog never is
 
