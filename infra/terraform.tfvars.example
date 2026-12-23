@@ -4,9 +4,10 @@ landing_bucket  = "example-vendor-landing"
 lake_bucket     = "example-data-lake"
 artifact_bucket = "example-deploy-artifacts"
 
-# Size for the table with the most files. G.2X is 8 cores per worker and one
-# worker is the driver, so 3 workers gives 16 usable cores. A gzipped file is
-# one task on one core, so cores beyond the file count do nothing.
+# Size for the table with the most files. One worker is the driver, so the
+# usable cores are (glue_workers - 1) times the type's cores, which
+# CORES_PER_WORKER in check_headers.py lists. A gzipped file is one task on one
+# core, so cores beyond the file count do nothing.
 glue_worker_type = "G.2X"
 glue_workers     = 3
 

@@ -38,7 +38,7 @@ variable "database_name" {
 
 variable "glue_worker_type" {
   description = <<-EOT
-    Glue worker type. G.1X is 4 cores per worker, G.2X is 8, G.4X is 16, G.8X is 32.
+    Glue worker type. CORES_PER_WORKER in check_headers.py lists the cores each type has.
     One gzipped file is one Spark task on one core for its whole life, so cores beyond
     the largest table's file count are idle.
   EOT
