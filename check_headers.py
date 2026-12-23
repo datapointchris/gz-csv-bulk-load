@@ -30,6 +30,7 @@ import zlib
 from dataclasses import dataclass
 
 import boto3
+import botocore.exceptions
 
 import schemas
 
@@ -58,10 +59,14 @@ def first_line(compressed: bytes) -> bytes:
         The first line, without its terminator.
 
     Raises:
-        ValueError: If no newline appears in what inflated. The header is then
-            wider than the window, and `schemas.HEADER_BYTES` needs raising.
+        ValueError: If the bytes are not gzip, or if no newline appears in what
+            inflated. With no newline the header is wider than the window, and
+            `schemas.HEADER_BYTES` needs raising.
     """
-    inflated = zlib.decompressobj(wbits=GZIP_WINDOW_BITS).decompress(compressed)
+    try:
+        inflated = zlib.decompressobj(wbits=GZIP_WINDOW_BITS).decompress(compressed)
+    except zlib.error as error:
+        raise ValueError(f'Not a gzip file. zlib says: {error}') from error
     newline = inflated.find(b'\n')
     if newline == -1:
         raise ValueError(f'No newline in the first {len(compressed)} bytes once inflated. Raise schemas.HEADER_BYTES.')
@@ -393,9 +398,22 @@ def read_header(s3, bucket: str, key: str) -> tuple[str, ...]:
 
     Returns:
         Column names, in file order.
+
+    Raises:
+        ValueError: If the object holds no header that can be read. Any other
+            S3 error passes through, because it says nothing about the file.
     """
-    head = s3.get_object(Bucket=bucket, Key=key, Range=f'bytes=0-{schemas.HEADER_BYTES - 1}')['Body'].read()
-    return parse_header_line(first_line(head))
+    try:
+        head = s3.get_object(Bucket=bucket, Key=key, Range=f'bytes=0-{schemas.HEADER_BYTES - 1}')['Body'].read()
+    except botocore.exceptions.ClientError as error:
+        # A range starting at byte 0 is out of bounds only for an object with no bytes.
+        if error.response['Error']['Code'] == 'InvalidRange':
+            raise ValueError('The object is empty.') from error
+        raise
+    try:
+        return parse_header_line(first_line(head))
+    except csv.Error as error:
+        raise ValueError(f'The header line is not CSV: {error}') from error
 
 
 def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str], str | None]:
@@ -413,6 +431,10 @@ def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str], 
         indistinguishable from a working run. Its problem names the prefix and
         pattern the listing used, and no setting to edit: the drop being absent
         and the prefix or pattern being wrong look the same from the listing.
+        A file whose header cannot be read is a problem too, listed with the
+        reason, and the files after it are still checked. The setting is None
+        when no header disagrees, because editing the columns fixes no
+        unreadable file.
     """
     setting = f'schemas.TABLES[{table.name!r}]'
     keys = list_table_objects(s3, bucket, table)
@@ -420,12 +442,19 @@ def check_table(s3, bucket: str, table: schemas.Table) -> tuple[int, list[str], 
         return 0, [f'  no objects matched s3://{bucket}/{table.source_glob}, from {setting}.prefix and {setting}.pattern'], None
 
     problems = []
+    setting_to_edit = None
     for key in keys:
-        mismatch = header_mismatch(table.columns, read_header(s3, bucket, key))
+        try:
+            header = read_header(s3, bucket, key)
+        except ValueError as error:
+            problems.append(f'  {key}\n      unreadable: {error}')
+            continue
+        mismatch = header_mismatch(table.columns, header)
         if mismatch is not None:
             indented = mismatch.describe().replace('\n', '\n      ')
             problems.append(f'  {key}\n      {indented}')
-    return len(keys), problems, f'{setting}.columns'
+            setting_to_edit = f'{setting}.columns'
+    return len(keys), problems, setting_to_edit
 
 
 def handler(event: dict, context: object) -> dict:
@@ -442,8 +471,8 @@ def handler(event: dict, context: object) -> dict:
         the first time.
 
     Raises:
-        ValueError: If any file's header disagrees with `schemas`, or if any table
-            matched no objects.
+        ValueError: If any file's header disagrees with `schemas` or cannot be
+            read, or if any table matched no objects.
     """
     bucket = os.environ['LANDING_BUCKET']
     worker_type = os.environ.get('GLUE_WORKER_TYPE', '')

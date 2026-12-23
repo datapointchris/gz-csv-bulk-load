@@ -10,6 +10,7 @@ tests in test_load_table.py compare that against what a real read takes in.
 import gzip
 import io
 
+import botocore.exceptions
 import pytest
 
 import check_headers
@@ -111,18 +112,26 @@ class StubS3:
 
     def get_object(self, **params) -> dict:
         self.read.append(params['Key'])
-        return {'Body': io.BytesIO(self.objects[params['Key']])}
+        body = self.objects[params['Key']]
+        if not body:
+            # S3 answers a range on an object with no bytes this way.
+            raise botocore.exceptions.ClientError({'Error': {'Code': 'InvalidRange'}}, 'GetObject')
+        return {'Body': io.BytesIO(body)}
 
 
 def test_handler_reports_every_bad_table_in_one_run(monkeypatch):
-    """A bad fourth file and an empty table both fail the run, and the good files are checked too."""
+    """Unreadable files, a bad header and an empty table all reach one report, and every file is checked."""
+    empty_order = 'vendor/orders/orders_csv_000.gz'
     good_order = 'vendor/orders/orders_csv_001.gz'
+    plain_text_order = 'vendor/orders/orders_csv_002.gz'
     good_customer = 'vendor/customers/customers_csv_001.gz'
     bad_customer = 'vendor/customers/customers_csv_002.gz'
     customer_header = ','.join(schemas.CUSTOMERS.columns)
     s3 = StubS3(
         {
+            empty_order: b'',
             good_order: gzipped(','.join(schemas.ORDERS.columns) + '\n1,2,3,4,5\n'),
+            plain_text_order: ','.join(schemas.ORDERS.columns).encode() + b'\n1,2,3,4,5\n',
             good_customer: gzipped(customer_header + '\n'),
             bad_customer: gzipped(customer_header + ',email\n'),
         }
@@ -134,13 +143,17 @@ def test_handler_reports_every_bad_table_in_one_run(monkeypatch):
         check_headers.handler({}, None)
 
     report = str(raised.value)
+    assert empty_order in report
+    assert plain_text_order in report
     assert bad_customer in report
     assert schemas.SHIPMENTS.source_glob in report
     assert good_order not in report
     assert good_customer not in report
-    assert sorted(s3.read) == sorted([good_order, good_customer, bad_customer])
+    assert sorted(s3.read) == sorted(s3.objects)
 
-    # A header mismatch points at the columns. An empty match points at no setting,
-    # because an absent drop and a wrong prefix or pattern look the same from the listing.
+    # A header mismatch points at the columns. An unreadable file points at no setting,
+    # because no edit to the columns fixes it. Neither does an empty match, because an
+    # absent drop and a wrong prefix or pattern look the same from the listing.
     assert check_headers.check_table(s3, 'landing', schemas.CUSTOMERS)[2] == "schemas.TABLES['customers'].columns"
+    assert check_headers.check_table(s3, 'landing', schemas.ORDERS)[2] is None
     assert check_headers.check_table(s3, 'landing', schemas.SHIPMENTS)[2] is None

@@ -118,8 +118,10 @@ fails with an error naming `schemas.HEADER_BYTES`, the setting to raise.
 
 The whole report is assembled before anything raises. A run with three broken tables is fixed in one
 pass rather than three. Each bad file is listed with its missing, extra and duplicated columns, or the
-first position where the order disagrees. A table matching no objects fails too, because a load of
-nothing that reports success looks exactly like a working run.
+first position where the order disagrees. A file whose header cannot be read, such as one that is
+empty or not gzip, is listed with the reason. A table matching no objects fails too, because a load
+of nothing that reports success looks exactly like a working run. An S3 error such as a denied read
+is no fault in the drop, so it stops the check at once.
 
 The check ignores the event it is invoked with. The tables come from `schemas.py`, so a malformed
 invocation cannot narrow what gets checked. It returns one `load_date` for every table in the run,
