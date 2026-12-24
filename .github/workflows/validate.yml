@@ -5,7 +5,15 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
+
+# A newer push to a pull request cancels its run in progress. A run another
+# workflow calls, such as a release, is keyed to its own run, so nothing
+# cancels it.
+concurrency:
+  group: validate-${{ github.event_name == 'pull_request' && contains(github.workflow_ref, '/.github/workflows/validate.yml@') && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && contains(github.workflow_ref, '/.github/workflows/validate.yml@') && github.event.action == 'synchronize' }}
 
 # actions: write lets a failed job cancel the rest of its run. A workflow
 # that calls this one grants it to the calling job, as GrantValidateCallers
@@ -23,6 +31,7 @@ jobs:
 
   python:
     name: "Python tests"
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     steps:
 
@@ -83,6 +92,7 @@ jobs:
 
   terraform-infra:
     name: "Terraform tests in infra"
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     defaults:
       run:
@@ -129,6 +139,7 @@ jobs:
 
   hooks:
     name: "Pre-commit hooks"
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     steps:
 
@@ -623,6 +634,7 @@ jobs:
 
   added-findings:
     name: "High and critical findings new in this change"
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     steps:
 
