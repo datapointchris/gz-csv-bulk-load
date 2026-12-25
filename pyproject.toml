@@ -79,6 +79,16 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = false
 
+# Installed, and shipping no types.
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
+
+# Never installed here: the Glue job's runtime provides it.
+[[tool.mypy.overrides]]
+module = ["awsglue.*"]
+ignore_missing_imports = true
+
 [tool.pyright]
 typeCheckingMode = "standard"
 analyzeUnannotatedFunctions = true
