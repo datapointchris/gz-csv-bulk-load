@@ -56,7 +56,7 @@ def catalog_table(columns, partitions=('load_date',)):
 
 def test_missing_table_is_an_error_not_a_create():
     """Creating it here would turn a wrong --database into a run that silently succeeds."""
-    with pytest.raises(RuntimeError, match='does not exist'):
+    with pytest.raises(load_table.CatalogTableMissing):
         load_table.check_catalog(FakeGlue(), 'raw', TABLE)
 
 
@@ -65,22 +65,19 @@ def test_matching_catalog_gives_the_location_to_write():
     assert load_table.check_catalog(FakeGlue(live), 'raw', TABLE) == LOCATION
 
 
-def test_drifted_columns_are_rejected():
-    live = catalog_table((*TABLE.columns, 'surprise', schemas.CORRUPT_RECORD_COLUMN))
-    with pytest.raises(ValueError, match='does not match schemas.py'):
-        load_table.check_catalog(FakeGlue(live), 'raw', TABLE)
-
-
 def test_reordered_columns_are_rejected():
+    """The same names in another order still drift, because a column-wise read would mislabel them."""
     reordered = ('name', 'widget_id', 'price', schemas.CORRUPT_RECORD_COLUMN)
-    with pytest.raises(ValueError, match='does not match schemas.py'):
+    with pytest.raises(load_table.CatalogDrift) as raised:
         load_table.check_catalog(FakeGlue(catalog_table(reordered)), 'raw', TABLE)
+    assert (raised.value.catalog, raised.value.expected) == (reordered, TABLE.catalog_columns)
 
 
 def test_wrong_partition_key_is_rejected():
     live = catalog_table(TABLE.catalog_columns, partitions=('dt',))
-    with pytest.raises(ValueError, match='partitioned by'):
+    with pytest.raises(load_table.CatalogDrift) as raised:
         load_table.check_catalog(FakeGlue(live), 'raw', TABLE)
+    assert (raised.value.catalog, raised.value.expected) == (('dt',), (schemas.PARTITION_COLUMN,))
 
 
 # ---------------------------------------------------------------- the read

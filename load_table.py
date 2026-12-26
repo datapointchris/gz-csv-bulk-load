@@ -40,6 +40,24 @@ RESTORE_TABLE = (
 """The remedy every drifted-table error ends with."""
 
 
+class CatalogTableMissing(RuntimeError):
+    """The catalog table this run loads does not exist."""
+
+
+class CatalogDrift(ValueError):
+    """The catalog table's columns or partition keys disagree with `schemas`.
+
+    Attributes:
+        catalog: What the catalog holds, in its order.
+        expected: What `schemas` declares, in its order.
+    """
+
+    def __init__(self, message: str, catalog: tuple[str, ...], expected: tuple[str, ...]):
+        super().__init__(message)
+        self.catalog = catalog
+        self.expected = expected
+
+
 def build_session(app: str) -> SparkSession:
     """Return the session, configured for a shuffle-free partition replace.
 
@@ -94,13 +112,13 @@ def check_catalog(glue, database: str, table: schemas.Table) -> str:
         else would leave readers an empty partition.
 
     Raises:
-        RuntimeError: If the table does not exist.
-        ValueError: If its columns or partition keys disagree with `schemas`.
+        CatalogTableMissing: If the table does not exist.
+        CatalogDrift: If its columns or partition keys disagree with `schemas`.
     """
     try:
         live = glue.get_table(DatabaseName=database, Name=table.name)['Table']
     except glue.exceptions.EntityNotFoundException as err:
-        raise RuntimeError(
+        raise CatalogTableMissing(
             f'Catalog table {database}.{table.name} does not exist.\n'
             f'This job will not create it. Either --database is wrong, or the table '
             f'was dropped and that is an incident. Run terraform apply from infra/ to '
@@ -109,18 +127,22 @@ def check_catalog(glue, database: str, table: schemas.Table) -> str:
 
     live_columns = tuple(column['Name'] for column in live['StorageDescriptor']['Columns'])
     if live_columns != table.catalog_columns:
-        raise ValueError(
+        raise CatalogDrift(
             f'Catalog table {database}.{table.name} does not match schemas.py.\n'
             f'  catalog:    {live_columns}\n'
             f'  schemas.py: {table.catalog_columns}\n'
-            f'{RESTORE_TABLE}'
+            f'{RESTORE_TABLE}',
+            catalog=live_columns,
+            expected=table.catalog_columns,
         )
 
     live_partitions = tuple(key['Name'] for key in live.get('PartitionKeys', ()))
     if live_partitions != (schemas.PARTITION_COLUMN,):
-        raise ValueError(
+        raise CatalogDrift(
             f'Catalog table {database}.{table.name} is partitioned by {live_partitions}, '
-            f'expected ({schemas.PARTITION_COLUMN!r},). {RESTORE_TABLE}'
+            f'expected ({schemas.PARTITION_COLUMN!r},). {RESTORE_TABLE}',
+            catalog=live_partitions,
+            expected=(schemas.PARTITION_COLUMN,),
         )
 
     return live['StorageDescriptor']['Location']
