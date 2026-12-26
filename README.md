@@ -247,8 +247,9 @@ because a misconfigured reader returns a DataFrame rather than raising.
 Each of these was considered and left out. Putting one back should be a decision, not a drive-by.
 
 - **No Iceberg.** Every load is a full replace, written to its own dated partition. That gives the
-  atomicity needed here, and dynamic partition overwrite means a failed run leaves the previous load
-  intact.
+  atomicity needed here, and dynamic partition overwrite means a failed run leaves every other
+  date's load intact. A second run on the same UTC day replaces that day's partition before its
+  rows are checked.
 - **No crawler.** `schemas.py` is the contract, and inference is exactly the behavior that has to
   fail loudly instead.
 - **No job bookmarks.** A bookmark is a hidden store that decides what a run reads. Here every run
