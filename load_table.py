@@ -113,7 +113,7 @@ def check_catalog(glue, database: str, table: schemas.Table) -> str:
             f'Catalog table {database}.{table.name} does not match schemas.py.\n'
             f'  catalog:    {live_columns}\n'
             f'  schemas.py: {table.catalog_columns}\n'
-            f'Something changed the table outside this pipeline. {RESTORE_TABLE}'
+            f'{RESTORE_TABLE}'
         )
 
     live_partitions = tuple(key['Name'] for key in live.get('PartitionKeys', ()))
