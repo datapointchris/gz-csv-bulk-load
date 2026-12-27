@@ -62,7 +62,7 @@ under its table.
 ```text
 Preflight  check_headers.py, a Lambda, seconds
   ├─ list each table's objects
-  ├─ range-GET 64 KB of each, inflate, take the first line
+  ├─ range-GET the first schemas.HEADER_BYTES of each, inflate, take the first line
   ├─ compare to schemas.py — every file, not one per table
   └─ return the table list and one load_date for the whole run
         │
@@ -112,9 +112,9 @@ decompresses so slowly it gives the gain back.
 Every file is checked, not one per table. The failure that reaches the warehouse otherwise is a
 vendor changing the header partway through a drop. The first file is fine and the fourth is not.
 
-Only 64 KB of each object is fetched. Gzip is a stream, so the leading block inflates without the
-rest of the file. A 6 GB object and a 6 MB object cost the same. A header wider than that window
-fails with an error naming `schemas.HEADER_BYTES`, the setting to raise.
+Only the first `schemas.HEADER_BYTES` of each object is fetched. Gzip is a stream, so the leading
+block inflates without the rest of the file. A 6 GB object and a 6 MB object cost the same. A header
+wider than that window fails with an error naming `schemas.HEADER_BYTES`, the setting to raise.
 
 The whole report is assembled before anything raises. A run with three broken tables is fixed in one
 pass rather than three. Each bad file is listed with its missing, extra and duplicated columns, or the
