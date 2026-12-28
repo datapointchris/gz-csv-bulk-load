@@ -12,6 +12,7 @@ The catalog table is not created here. It is deployed by Terraform, and this job
 fails if it is absent — see `check_catalog`.
 """
 
+import datetime as dt
 import logging
 import sys
 
@@ -180,6 +181,22 @@ def write_partition(frame: DataFrame, location: str, load_date: str) -> None:
     )
 
 
+def quote_identifier(name: str) -> str:
+    """Write a name as a backtick-quoted Spark SQL identifier.
+
+    The name comes from a job argument or `schemas`, so it may hold any
+    character. Inside backticks Spark reads a doubled backtick as one, and
+    nothing else as syntax.
+
+    Args:
+        name: A database or table name.
+
+    Returns:
+        The name, quoted for an identifier position in Spark SQL.
+    """
+    return '`' + name.replace('`', '``') + '`'
+
+
 def register_partition(spark: SparkSession, database: str, table: schemas.Table, load_date: str) -> None:
     """Make the new partition visible to the catalog.
 
@@ -192,9 +209,13 @@ def register_partition(spark: SparkSession, database: str, table: schemas.Table,
         spark: Active session, wired to the Glue Catalog by `--enable-glue-datacatalog`.
         database: Catalog database holding the table.
         table: The table being loaded.
-        load_date: Partition value for this run.
+        load_date: Partition value for this run, as `main` parsed it. Its
+            `YYYY-MM-DD` form holds no character a Spark string literal reads
+            as syntax.
     """
-    spark.sql(f"ALTER TABLE {database}.{table.name} ADD IF NOT EXISTS PARTITION ({schemas.PARTITION_COLUMN}='{load_date}')")
+    target = f'{quote_identifier(database)}.{quote_identifier(table.name)}'
+    column = quote_identifier(schemas.PARTITION_COLUMN)
+    spark.sql(f"ALTER TABLE {target} ADD IF NOT EXISTS PARTITION ({column}='{load_date}')")
 
 
 def count_corrupt(spark: SparkSession, location: str, load_date: str) -> int:
@@ -220,9 +241,10 @@ def main() -> None:
     """Load the table named by `--table`.
 
     Raises:
-        ValueError: If `--table` is not in `schemas.TABLES`, or if any row failed
-            to parse. A parse failure leaves the partition written and the run
-            red. Only a run with the same `--load_date` replaces that partition.
+        ValueError: If `--table` is not in `schemas.TABLES`, if `--load_date` is
+            not an ISO date, or if any row failed to parse. A parse failure
+            leaves the partition written and the run red. Only a run with the
+            same `--load_date` replaces that partition.
     """
     args = getResolvedOptions(sys.argv, ['table', 'load_date', 'source_bucket', 'database'])
 
@@ -231,24 +253,31 @@ def main() -> None:
 
     table = schemas.TABLES[args['table']]
 
+    # The date lands in a partition path and a SQL literal. Its parsed form is
+    # the only text either one is given.
+    try:
+        load_date = dt.date.fromisoformat(args['load_date']).isoformat()
+    except ValueError as error:
+        raise ValueError(f'--load_date {args["load_date"]!r} is not an ISO date such as 2026-01-31.') from error
+
     # Before the session and before the read, so a misconfigured run costs
     # seconds rather than the length of the largest file.
     location = check_catalog(boto3.client('glue'), args['database'], table)
 
     spark = build_session(f'load-{table.name}')
     frame = read_csv(spark, table, f's3://{args["source_bucket"]}/{table.source_glob}')
-    write_partition(frame, location, args['load_date'])
-    register_partition(spark, args['database'], table, args['load_date'])
+    write_partition(frame, location, load_date)
+    register_partition(spark, args['database'], table, load_date)
 
-    corrupt = count_corrupt(spark, location, args['load_date'])
+    corrupt = count_corrupt(spark, location, load_date)
     if corrupt:
         raise ValueError(
             f'{corrupt} rows in {table.name} did not parse into {len(table.columns)} columns.\n'
             f'Their raw text is in {schemas.CORRUPT_RECORD_COLUMN} of partition '
-            f'{schemas.PARTITION_COLUMN}={args["load_date"]}. Read a few, fix the cause, rerun.'
+            f'{schemas.PARTITION_COLUMN}={load_date}. Read a few, fix the cause, rerun.'
         )
 
-    log.info(f'{table.name} loaded into {schemas.PARTITION_COLUMN}={args["load_date"]}')
+    log.info(f'{table.name} loaded into {schemas.PARTITION_COLUMN}={load_date}')
 
 
 if __name__ == '__main__':
