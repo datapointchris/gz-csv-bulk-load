@@ -97,8 +97,10 @@ to finish, so:
 
 Size `glue_workers` for the table with the most files. One worker is the driver, so
 `(glue_workers - 1)` times the worker type's cores should reach that file count. The cores per
-worker type are in `CORES_PER_WORKER` in `check_headers.py`. The preflight logs one line per table
-saying how many cores will idle or that files will queue.
+worker type are in `CORES_PER_WORKER` in `check_headers.py`. The preflight logs one
+`gz_csv_bulk_load.cluster_sized` event per table. Its `table`, `files`, `cores`, `idle` and
+`queued` fields say how many cores will idle or how many files will queue. It logs at WARNING
+with `cores` 0 when the worker type is not in `CORES_PER_WORKER`.
 
 The highest-leverage change available is not in this repo: **ask the vendor for more, smaller
 files.** Two hundred objects instead of twenty makes the load several times faster on the same

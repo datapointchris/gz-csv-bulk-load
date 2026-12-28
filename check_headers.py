@@ -42,7 +42,7 @@ GZIP_WINDOW_BITS = 47
 bare DEFLATE stream. 15 is the maximum window; 15 + 32 is the documented idiom."""
 
 CORES_PER_WORKER = {'G.1X': 4, 'G.2X': 8, 'G.4X': 16, 'G.8X': 32}
-"""Used only for the sizing line the check logs. The README's "Gzip decides the
+"""Used only for the sizing event the check logs. The README's "Gzip decides the
 sizing, and nothing else does" says why file count against cores is the measure."""
 
 
@@ -196,25 +196,6 @@ class Sizing:
     def queued(self) -> int:
         """Files waiting for a core to free up."""
         return max(self.files - self.cores, 0) if self.cores else 0
-
-    def describe(self, table_name: str) -> str:
-        """Render the sizing as one line for the log.
-
-        Args:
-            table_name: Table the line is about.
-
-        Returns:
-            The file count, the cores, and how many idle or queue.
-        """
-        if not self.cores:
-            return f'{table_name}: {self.files} files, cluster size unknown'
-        if self.idle:
-            outcome = f'{self.idle} will idle'
-        elif self.queued:
-            outcome = f'{self.queued} files will queue'
-        else:
-            outcome = 'matched'
-        return f'{table_name}: {self.files} files, {self.cores} cores available — {outcome}'
 
 
 def cluster_sizing(file_count: int, worker_type: str, workers: int) -> Sizing:
@@ -482,7 +463,15 @@ def handler(event: dict, context: object) -> dict:
     report = []
     for table in schemas.TABLES.values():
         file_count, problems, setting_to_edit = check_table(s3, bucket, table)
-        log.info(cluster_sizing(file_count, worker_type, workers).describe(table.name))
+        # One message for every outcome, so a query on it finds every table.
+        # An unknown worker type warns, because then nothing says whether the
+        # cluster fits.
+        sizing = cluster_sizing(file_count, worker_type, workers)
+        log.log(
+            logging.INFO if sizing.cores else logging.WARNING,
+            'gz_csv_bulk_load.cluster_sized',
+            extra={'table': table.name, 'files': sizing.files, 'cores': sizing.cores, 'idle': sizing.idle, 'queued': sizing.queued},
+        )
         if problems:
             heading = f'{table.name} — edit {setting_to_edit}' if setting_to_edit else table.name
             report.append(heading + '\n' + '\n'.join(problems))

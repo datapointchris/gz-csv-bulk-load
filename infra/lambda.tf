@@ -26,12 +26,18 @@ resource "aws_lambda_function" "preflight" {
   timeout     = 120
   memory_size = 256
 
+  # JSON keeps each log record's extra fields, such as the counts on the
+  # gz_csv_bulk_load.cluster_sized event. Text drops them.
+  logging_config {
+    log_format = "JSON"
+  }
+
   environment {
     variables = {
       LANDING_BUCKET = var.landing_bucket
 
-      # These feed the sizing note the check logs per table: file count against
-      # the cores the cluster will actually offer.
+      # These feed the gz_csv_bulk_load.cluster_sized event the check logs per
+      # table: file count against the cores the cluster will actually offer.
       GLUE_WORKER_TYPE = var.glue_worker_type
       GLUE_WORKERS     = var.glue_workers
     }
